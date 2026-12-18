@@ -1,0 +1,22 @@
+﻿# deps
+/node_modules
+/vendor
+
+# env
+.env
+.env.*
+!.env.example
+
+# OS/IDE
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# build
+/dist
+/build
+
+# temp
+.tmpvenv/
+.tmp_spec.txt
