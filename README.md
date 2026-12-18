@@ -41,3 +41,19 @@ La suppression demande `confirmation: true` explicite. Sans `OPENAI_API_KEY`, l'
 ## Variables d'environnement
 
 Voir `.env.example`. Les secrets restent dans `.env` local non versionné.
+
+## Workflow Git (un commit par jour)
+
+```bash
+git checkout -b jour-1
+# travailler puis vérifier
+git add .
+git commit -m "Jour 1: socle Docker"
+git push -u origin jour-1
+git checkout master
+git merge jour-1
+git push origin master
+git branch -d jour-1
+```
+
+Répéter avec `jour-2` … `jour-7`. `origin` est le dépôt distant ; `master` reçoit les livrables validés de chaque journée.
