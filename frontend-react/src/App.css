@@ -1,0 +1,8 @@
+﻿main { max-width: 900px; margin: 2rem auto; font-family: system-ui, sans-serif; }
+section { margin-bottom: 1.5rem; padding: 1rem; border: 1px solid #ddd; border-radius: 8px; }
+input, select, button { margin-right: .5rem; padding: .4rem; }
+ul { padding-left: 1.2rem; }
+li { margin: .4rem 0; }
+.error { color: #b00020; }
+.ok { color: #176b3a; }
+.confirm { background: #fff4d6; padding: .5rem; }

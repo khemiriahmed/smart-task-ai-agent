@@ -1,0 +1,172 @@
+import { useCallback, useEffect, useState } from 'react';
+import './App.css';
+
+type Task = {
+  id: number;
+  title: string;
+  description: string | null;
+  priority: 'low' | 'medium' | 'high';
+  status: 'pending' | 'in_progress' | 'completed';
+  due_date: string | null;
+};
+
+type ChatResult = {
+  reply: string;
+  tool?: string;
+  toolArguments?: Record<string, unknown>;
+  toolStatus?: 'success' | 'error';
+  needsConfirmation?: boolean;
+};
+
+const API_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:8000/api';
+const AGENT_URL = import.meta.env.VITE_AGENT_URL ?? 'http://localhost:8081';
+
+export default function App() {
+  const [tasks, setTasks] = useState<Task[]>([]);
+  const [title, setTitle] = useState('');
+  const [priority, setPriority] = useState<Task['priority']>('medium');
+  const [statusFilter, setStatusFilter] = useState('');
+  const [priorityFilter, setPriorityFilter] = useState('');
+  const [message, setMessage] = useState('');
+  const [chat, setChat] = useState<ChatResult[]>([]);
+  const [pendingTool, setPendingTool] = useState<ChatResult | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+
+  const loadTasks = useCallback(async () => {
+    setError('');
+    const query = new URLSearchParams();
+    if (statusFilter) query.set('status', statusFilter);
+    if (priorityFilter) query.set('priority', priorityFilter);
+    try {
+      const response = await fetch(`${API_URL}/tasks?${query}`);
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const payload = (await response.json()) as { data: Task[] };
+      setTasks(payload.data);
+    } catch {
+      setError('Impossible de charger les tâches.');
+    }
+  }, [statusFilter, priorityFilter]);
+
+  useEffect(() => { void loadTasks(); }, [loadTasks]);
+
+  const createTask = async () => {
+    if (!title.trim()) return;
+    setError('');
+    const response = await fetch(`${API_URL}/tasks`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title, priority }),
+    });
+    if (response.ok) {
+      setTitle('');
+      await loadTasks();
+    } else {
+      setError('Création refusée par l’API.');
+    }
+  };
+
+  const changeStatus = async (id: number, status: Task['status']) => {
+    const response = await fetch(`${API_URL}/tasks/${id}/status`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ status }),
+    });
+    if (response.ok) await loadTasks();
+  };
+
+  const removeTask = async (id: number) => {
+    const response = await fetch(`${API_URL}/tasks/${id}`, { method: 'DELETE' });
+    if (response.ok) await loadTasks();
+  };
+
+  const sendMessage = async (confirmation?: boolean) => {
+    if (!message.trim()) return;
+    setLoading(true);
+    try {
+      const response = await fetch(`${AGENT_URL}/chat`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ message, confirmation }),
+      });
+      const result = (await response.json()) as ChatResult;
+      setChat(prev => [...prev, result]);
+      setPendingTool(result.needsConfirmation ? result : null);
+      await loadTasks();
+    } catch {
+      setChat(prev => [...prev, { reply: 'Agent indisponible.', toolStatus: 'error' }]);
+    } finally {
+      setLoading(false);
+      setMessage('');
+    }
+  };
+
+  return (
+    <main>
+      <h1>SmartTask AI Agent</h1>
+
+      <section>
+        <h2>Nouvelle tâche</h2>
+        <input value={title} onChange={e => setTitle(e.target.value)} placeholder="Titre" />
+        <select value={priority} onChange={e => setPriority(e.target.value as Task['priority'])}>
+          <option value="low">low</option>
+          <option value="medium">medium</option>
+          <option value="high">high</option>
+        </select>
+        <button onClick={() => void createTask()}>Créer</button>
+      </section>
+
+      <section>
+        <h2>Filtres</h2>
+        <select value={statusFilter} onChange={e => setStatusFilter(e.target.value)}>
+          <option value="">Tous statuts</option>
+          <option value="pending">pending</option>
+          <option value="in_progress">in_progress</option>
+          <option value="completed">completed</option>
+        </select>
+        <select value={priorityFilter} onChange={e => setPriorityFilter(e.target.value)}>
+          <option value="">Toutes priorités</option>
+          <option value="low">low</option>
+          <option value="medium">medium</option>
+          <option value="high">high</option>
+        </select>
+      </section>
+
+      {error && <p className="error">{error}</p>}
+
+      <section>
+        <h2>Tâches</h2>
+        <ul>
+          {tasks.map(task => (
+            <li key={task.id}>
+              <strong>{task.title}</strong> — {task.priority} / {task.status}
+              <button onClick={() => void changeStatus(task.id, 'completed')}>Terminer</button>
+              <button onClick={() => void removeTask(task.id)}>Supprimer</button>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <section>
+        <h2>Chat IA</h2>
+        <input value={message} onChange={e => setMessage(e.target.value)} placeholder="Crée une tâche pour…" />
+        <button disabled={loading} onClick={() => void sendMessage()}>Envoyer</button>
+        {pendingTool && (
+          <div className="confirm">
+            <span>{pendingTool.reply}</span>
+            <button onClick={() => void sendMessage(true)}>Confirmer</button>
+            <button onClick={() => setPendingTool(null)}>Annuler</button>
+          </div>
+        )}
+        <ul>
+          {chat.map((item, index) => (
+            <li key={index} className={item.toolStatus === 'error' ? 'error' : 'ok'}>
+              {item.reply}
+              {item.tool && <small> — outil: {item.tool} ({item.toolStatus})</small>}
+            </li>
+          ))}
+        </ul>
+      </section>
+    </main>
+  );
+}
