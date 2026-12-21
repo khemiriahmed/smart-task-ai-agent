@@ -25,6 +25,7 @@ export default function App() {
   const [tasks, setTasks] = useState<Task[]>([]);
   const [title, setTitle] = useState('');
   const [priority, setPriority] = useState<Task['priority']>('medium');
+  const [dueDate, setDueDate] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const [priorityFilter, setPriorityFilter] = useState('');
   const [message, setMessage] = useState('');
@@ -39,7 +40,7 @@ export default function App() {
     if (statusFilter) query.set('status', statusFilter);
     if (priorityFilter) query.set('priority', priorityFilter);
     try {
-      const response = await fetch(`${API_URL}/tasks?${query}`);
+      const response = await fetch(`${API_URL}/tasks?${query}`, { headers: { 'X-User-Id': '1' } });
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const payload = (await response.json()) as { data: Task[] };
       setTasks(payload.data);
@@ -55,11 +56,12 @@ export default function App() {
     setError('');
     const response = await fetch(`${API_URL}/tasks`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ title, priority }),
+      headers: { 'Content-Type': 'application/json', 'X-User-Id': '1' },
+      body: JSON.stringify({ title, priority, due_date: dueDate || null }),
     });
     if (response.ok) {
       setTitle('');
+      setDueDate('');
       await loadTasks();
     } else {
       setError('Création refusée par l’API.');
@@ -69,14 +71,14 @@ export default function App() {
   const changeStatus = async (id: number, status: Task['status']) => {
     const response = await fetch(`${API_URL}/tasks/${id}/status`, {
       method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', 'X-User-Id': '1' },
       body: JSON.stringify({ status }),
     });
     if (response.ok) await loadTasks();
   };
 
   const removeTask = async (id: number) => {
-    const response = await fetch(`${API_URL}/tasks/${id}`, { method: 'DELETE' });
+    const response = await fetch(`${API_URL}/tasks/${id}`, { method: 'DELETE', headers: { 'X-User-Id': '1' } });
     if (response.ok) await loadTasks();
   };
 
@@ -113,6 +115,7 @@ export default function App() {
           <option value="medium">medium</option>
           <option value="high">high</option>
         </select>
+        <input type="date" value={dueDate} onChange={e => setDueDate(e.target.value)} />
         <button onClick={() => void createTask()}>Créer</button>
       </section>
 
