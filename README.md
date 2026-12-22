@@ -22,6 +22,13 @@ docker compose down
 docker compose down -v   # supprime aussi le volume MySQL
 ```
 
+## MCP Server (interne)
+
+- Endpoint MCP : `http://mcp-server:3000/mcp` (réseau Docker uniquement)
+- Healthcheck : `http://mcp-server:3000/health`
+- Tools : `get_tasks`, `create_task`, `complete_task`, `delete_task` (confirmation explicite requise)
+- Resource : `tasks://all` — Prompt : `daily_report`
+
 ## Architecture
 
 - `frontend` (5173) : React/Vite, navigateur → API `localhost:8000` et agent `localhost:8081`.
