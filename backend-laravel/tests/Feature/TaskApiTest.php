@@ -56,4 +56,36 @@ class TaskApiTest extends TestCase
             ->patchJson("/api/tasks/{$task->id}/status", ['status' => 'invalid'])
             ->assertUnprocessable();
     }
+
+    public function test_user_cannot_delete_another_users_task(): void
+    {
+        $owner = User::factory()->create();
+        $other = User::factory()->create();
+        $task = Task::create([
+            'user_id' => $owner->id,
+            'title' => 'Private',
+            'priority' => 'medium',
+            'status' => 'pending',
+        ]);
+
+        $this->withHeader('X-User-Id', (string) $other->id)
+            ->deleteJson("/api/tasks/{$task->id}")
+            ->assertForbidden();
+
+        $this->assertDatabaseHas('tasks', ['id' => $task->id]);
+    }
+
+    public function test_user_can_filter_tasks_by_status_and_priority(): void
+    {
+        $user = User::factory()->create();
+        Task::create(['user_id' => $user->id, 'title' => 'A', 'priority' => 'high', 'status' => 'pending']);
+        Task::create(['user_id' => $user->id, 'title' => 'B', 'priority' => 'low', 'status' => 'pending']);
+        Task::create(['user_id' => $user->id, 'title' => 'C', 'priority' => 'high', 'status' => 'completed']);
+
+        $this->withHeader('X-User-Id', (string) $user->id)
+            ->getJson('/api/tasks?status=pending&priority=high')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.title', 'A');
+    }
 }

@@ -38,7 +38,7 @@ async function providerDecision(message: string): Promise<ToolCall | null> {
     const lower = message.toLowerCase();
     if (lower.includes('supprim') || lower.includes('delete')) {
       const id = message.match(/\b(\d+)\b/)?.[1];
-      return id ? { name: 'delete_task', arguments: { task_id: Number(id), confirmation: true } } : null;
+      return id ? { name: 'delete_task', arguments: { task_id: Number(id) } } : null;
     }
     if (lower.includes('termin') || lower.includes('complete') || lower.includes('fini')) {
       const id = message.match(/\b(\d+)\b/)?.[1];
@@ -108,9 +108,9 @@ createServer(async (req, res) => {
       return send(200, { reply: 'Je ne peux pas encore effectuer cette demande. Précisez la tâche à créer, à lister, à terminer ou à supprimer.' } satisfies ChatResult);
     }
 
-    if (call.name === 'delete_task' && call.arguments.confirmation !== true) {
-      call.arguments.confirmation = body.confirmation === true;
-      if (call.arguments.confirmation !== true) {
+    if (call.name === 'delete_task') {
+      const confirmed = body.confirmation === true;
+      if (!confirmed) {
         return send(200, {
           reply: 'Confirmez-vous la suppression de cette tâche ?',
           tool: 'delete_task',
@@ -118,6 +118,7 @@ createServer(async (req, res) => {
           needsConfirmation: true,
         } satisfies ChatResult);
       }
+      call.arguments.confirmation = true;
     }
 
     const raw = await client.callTool({ name: call.name, arguments: call.arguments });
