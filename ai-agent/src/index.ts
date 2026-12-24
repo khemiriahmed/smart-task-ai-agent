@@ -18,8 +18,24 @@ type ChatResult = {
   needsConfirmation?: boolean;
 };
 
-const client = new Client({ name: 'smarttask-ai-agent', version: '1.0.0' });
-await client.connect(new StreamableHTTPClientTransport(new URL(MCP_URL)));
+let client = new Client({ name: 'smarttask-ai-agent', version: '1.0.0' });
+let mcpConnected = false;
+
+async function ensureMcpConnection(): Promise<Client> {
+  if (mcpConnected) return client;
+  const next = new Client({ name: 'smarttask-ai-agent', version: '1.0.0' });
+  await next.connect(new StreamableHTTPClientTransport(new URL(MCP_URL)));
+  client = next;
+  mcpConnected = true;
+  console.log(`Connected to MCP server at ${MCP_URL}`);
+  return client;
+}
+
+try {
+  await ensureMcpConnection();
+} catch (error) {
+  console.error(`MCP server unavailable at startup: ${error instanceof Error ? error.message : 'unknown'}`);
+}
 
 function parseToolCall(text: string): ToolCall | null {
   const match = text.match(/\{[\s\S]*\}/);
@@ -54,7 +70,8 @@ async function providerDecision(message: string): Promise<ToolCall | null> {
     return null;
   }
 
-  const tools = await client.listTools();
+  const connected = await ensureMcpConnection();
+  const tools = await connected.listTools();
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 15000);
   try {
@@ -94,7 +111,16 @@ createServer(async (req, res) => {
     res.end(JSON.stringify(payload));
   };
 
-  if (req.url === '/health') return send(200, { status: 'ok' });
+  if (req.url === '/health') return send(200, { status: 'ok', mcpConnected });
+  if (req.url === '/tools') {
+    try {
+      await ensureMcpConnection();
+      const tools = await client.listTools();
+      return send(200, { tools: tools.tools.map(t => t.name) });
+    } catch {
+      return send(503, { tools: [], message: 'MCP server indisponible' });
+    }
+  }
   if (req.url !== '/chat' || req.method !== 'POST') return send(404, { message: 'Not found' });
 
   const chunks: Buffer[] = [];
@@ -121,6 +147,7 @@ createServer(async (req, res) => {
       call.arguments.confirmation = true;
     }
 
+    await ensureMcpConnection();
     const raw = await client.callTool({ name: call.name, arguments: call.arguments });
     const result = raw as { isError?: boolean; content: { type: string; text?: string }[] };
     const isError = result.isError === true;
@@ -140,8 +167,9 @@ createServer(async (req, res) => {
       toolStatus: isError ? 'error' : 'success',
     } satisfies ChatResult);
   } catch (error) {
+    mcpConnected = false;
     const message = error instanceof Error ? error.message : 'Erreur inconnue';
-    send(500, { reply: `Erreur de l'agent : ${message}`, toolStatus: 'error' } satisfies ChatResult);
+    send(502, { reply: `Erreur de l'agent : ${message}`, toolStatus: 'error' } satisfies ChatResult);
   }
 }).listen(PORT, '0.0.0.0', () => {
   console.log(`AI agent listening on http://0.0.0.0:${PORT}`);
