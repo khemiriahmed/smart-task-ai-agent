@@ -35,7 +35,7 @@ docker compose down -v   # supprime aussi le volume MySQL
 - `backend` (8000) : Laravel, validation et authorization ; `X-User-Id` identifie l'utilisateur démo.
 - `mysql` : volume nommé `mysql_data`, healthcheck, non exposé sur l'hôte.
 - `mcp-server` : Tools `get_tasks`, `create_task`, `complete_task`, `delete_task` + Resource `tasks://all` et Prompt `daily_report`.
-- `ai-agent` (8081) : MCP Client + fournisseur IA ; endpoint `POST /chat`.
+- `ai-agent` (8081) : MCP Client + fournisseur IA ; endpoints `POST /chat`, `GET /health`, `GET /tools`.
 
 Communication inter-conteneurs via noms DNS Compose : `mysql`, `backend`, `mcp-server`. Ne pas utiliser `localhost` entre conteneurs.
 
@@ -43,7 +43,9 @@ Communication inter-conteneurs via noms DNS Compose : `mysql`, `backend`, `mcp-s
 
 React → `ai-agent /chat` → décision IA (ou repli sans clé) → tool call MCP → `mcp-server /mcp` → API Laravel → MySQL → résultat renvoyé et affiché avec l'outil appelé et son statut.
 
-La suppression demande `confirmation: true` explicite. Sans `OPENAI_API_KEY`, l'agent utilise un routeur de secours déterministe pour la démo.
+La suppression demande `confirmation: true` explicite (bouton « Confirmer » dans le chat). Sans `OPENAI_API_KEY`, l'agent utilise un routeur de secours déterministe pour la démo.
+
+Le chat affiche la réponse, le nom de l'outil appelé et son statut (`success`/`error`), ainsi que les états de chargement, d'erreur et de confirmation.
 
 ## Variables d'environnement
 

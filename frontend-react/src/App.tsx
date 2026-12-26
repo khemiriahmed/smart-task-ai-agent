@@ -32,6 +32,7 @@ export default function App() {
   const [chat, setChat] = useState<ChatResult[]>([]);
   const [pendingTool, setPendingTool] = useState<ChatResult | null>(null);
   const [loading, setLoading] = useState(false);
+  const [chatError, setChatError] = useState('');
   const [error, setError] = useState('');
 
   const loadTasks = useCallback(async () => {
@@ -85,6 +86,7 @@ export default function App() {
   const sendMessage = async (confirmation?: boolean) => {
     if (!message.trim()) return;
     setLoading(true);
+    setChatError('');
     try {
       const response = await fetch(`${AGENT_URL}/chat`, {
         method: 'POST',
@@ -92,10 +94,14 @@ export default function App() {
         body: JSON.stringify({ message, confirmation }),
       });
       const result = (await response.json()) as ChatResult;
+      if (!response.ok && response.status !== 502) {
+        setChatError(result.reply);
+      }
       setChat(prev => [...prev, result]);
       setPendingTool(result.needsConfirmation ? result : null);
       await loadTasks();
     } catch {
+      setChatError('Agent indisponible.');
       setChat(prev => [...prev, { reply: 'Agent indisponible.', toolStatus: 'error' }]);
     } finally {
       setLoading(false);
@@ -152,8 +158,17 @@ export default function App() {
 
       <section>
         <h2>Chat IA</h2>
-        <input value={message} onChange={e => setMessage(e.target.value)} placeholder="Crée une tâche pour…" />
-        <button disabled={loading} onClick={() => void sendMessage()}>Envoyer</button>
+        <input
+          value={message}
+          onChange={e => setMessage(e.target.value)}
+          onKeyDown={e => { if (e.key === 'Enter') void sendMessage(); }}
+          placeholder="Crée une tâche pour…"
+          disabled={loading}
+        />
+        <button disabled={loading || !message.trim()} onClick={() => void sendMessage()}>
+          {loading ? 'Envoi…' : 'Envoyer'}
+        </button>
+        {chatError && <p className="error">{chatError}</p>}
         {pendingTool && (
           <div className="confirm">
             <span>{pendingTool.reply}</span>
@@ -165,7 +180,11 @@ export default function App() {
           {chat.map((item, index) => (
             <li key={index} className={item.toolStatus === 'error' ? 'error' : 'ok'}>
               {item.reply}
-              {item.tool && <small> — outil: {item.tool} ({item.toolStatus})</small>}
+              {item.tool && (
+                <small>
+                  {' '}— outil: <code>{item.tool}</code> ({item.toolStatus})
+                </small>
+              )}
             </li>
           ))}
         </ul>
