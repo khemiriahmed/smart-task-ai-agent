@@ -32,6 +32,7 @@ export default function App() {
   const [chat, setChat] = useState<ChatResult[]>([]);
   const [pendingTool, setPendingTool] = useState<ChatResult | null>(null);
   const [loading, setLoading] = useState(false);
+  const [chatError, setChatError] = useState('');
   const [error, setError] = useState('');
 
   const loadTasks = useCallback(async () => {
@@ -85,6 +86,7 @@ export default function App() {
   const sendMessage = async (confirmation?: boolean) => {
     if (!message.trim()) return;
     setLoading(true);
+    setChatError('');
     try {
       const response = await fetch(`${AGENT_URL}/chat`, {
         method: 'POST',
@@ -92,10 +94,14 @@ export default function App() {
         body: JSON.stringify({ message, confirmation }),
       });
       const result = (await response.json()) as ChatResult;
+      if (!response.ok && response.status !== 502) {
+        setChatError(result.reply);
+      }
       setChat(prev => [...prev, result]);
       setPendingTool(result.needsConfirmation ? result : null);
       await loadTasks();
     } catch {
+      setChatError('Agent indisponible.');
       setChat(prev => [...prev, { reply: 'Agent indisponible.', toolStatus: 'error' }]);
     } finally {
       setLoading(false);
