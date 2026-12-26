@@ -158,8 +158,17 @@ export default function App() {
 
       <section>
         <h2>Chat IA</h2>
-        <input value={message} onChange={e => setMessage(e.target.value)} placeholder="Crée une tâche pour…" />
-        <button disabled={loading} onClick={() => void sendMessage()}>Envoyer</button>
+        <input
+          value={message}
+          onChange={e => setMessage(e.target.value)}
+          onKeyDown={e => { if (e.key === 'Enter') void sendMessage(); }}
+          placeholder="Crée une tâche pour…"
+          disabled={loading}
+        />
+        <button disabled={loading || !message.trim()} onClick={() => void sendMessage()}>
+          {loading ? 'Envoi…' : 'Envoyer'}
+        </button>
+        {chatError && <p className="error">{chatError}</p>}
         {pendingTool && (
           <div className="confirm">
             <span>{pendingTool.reply}</span>
@@ -171,7 +180,11 @@ export default function App() {
           {chat.map((item, index) => (
             <li key={index} className={item.toolStatus === 'error' ? 'error' : 'ok'}>
               {item.reply}
-              {item.tool && <small> — outil: {item.tool} ({item.toolStatus})</small>}
+              {item.tool && (
+                <small>
+                  {' '}— outil: <code>{item.tool}</code> ({item.toolStatus})
+                </small>
+              )}
             </li>
           ))}
         </ul>
