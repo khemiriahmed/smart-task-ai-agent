@@ -51,18 +51,33 @@ Le chat affiche la réponse, le nom de l'outil appelé et son statut (`success`/
 
 Voir `.env.example`. Les secrets restent dans `.env` local non versionné.
 
-## Workflow Git (un commit par jour)
+## Vérification et démonstration
+
+Scénario à valider depuis un environnement propre :
+
+1. `cp .env.example .env` puis `docker compose up -d --build` et `docker compose ps` (tous les services `healthy`/`running`).
+2. Créer, lister, filtrer, terminer et supprimer une tâche depuis React → données persistées dans `mysql_data`.
+3. Chat IA : « liste les tâches », « crée une tâche : … », « supprime la tâche 1 » (confirmation UI requise).
+4. Vérifier l'affichage de l'outil appelé (`get_tasks`, `create_task`, `complete_task`, `delete_task`) et de son statut.
+5. `docker compose exec backend php artisan test` → 8 tests OK (validation, accès interdit, cycle complet).
+6. `GET http://localhost:8081/health` et `GET http://localhost:8081/tools` (découverte MCP).
+7. Sans `OPENAI_API_KEY` : le routeur de secours reste fonctionnel ; avec une clé absente/invalide, aucune clé n'est exposée au frontend.
+8. `docker compose stop mcp-server` puis demande chat → erreur gérée, puis `docker compose start mcp-server` → reconnexion automatique.
+9. `docker compose restart mysql` puis `docker compose down` (sans `-v`) → les données persistent au redémarrage.
+
+## Workflow Git (une branche par tâche)
 
 ```bash
-git checkout -b jour-1
+git checkout -b nom-de-la-tache
 # travailler puis vérifier
 git add .
-git commit -m "Jour 1: socle Docker"
-git push -u origin jour-1
+git commit -m "Description de la tache"
+git push -u origin nom-de-la-tache
 git checkout master
-git merge jour-1
+git merge nom-de-la-tache
 git push origin master
-git branch -d jour-1
+git push origin --delete nom-de-la-tache
+git branch -d nom-de-la-tache
 ```
 
-Répéter avec `jour-2` … `jour-7`. `origin` est le dépôt distant ; `master` reçoit les livrables validés de chaque journée.
+`origin` est le dépôt distant ; `master` reçoit les livrables validés.
