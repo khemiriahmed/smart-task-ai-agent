@@ -75,6 +75,27 @@ class TaskApiTest extends TestCase
         $this->assertDatabaseHas('tasks', ['id' => $task->id]);
     }
 
+    public function test_user_can_complete_and_delete_own_task(): void
+    {
+        $user = User::factory()->create();
+
+        $created = $this->withHeader('X-User-Id', (string) $user->id)
+            ->postJson('/api/tasks', ['title' => 'To complete', 'priority' => 'low'])
+            ->assertCreated()
+            ->json('data.id');
+
+        $this->withHeader('X-User-Id', (string) $user->id)
+            ->patchJson("/api/tasks/{$created}/status", ['status' => 'completed'])
+            ->assertOk()
+            ->assertJsonPath('data.status', 'completed');
+
+        $this->withHeader('X-User-Id', (string) $user->id)
+            ->deleteJson("/api/tasks/{$created}")
+            ->assertNoContent();
+
+        $this->assertDatabaseMissing('tasks', ['id' => $created]);
+    }
+
     public function test_user_can_filter_tasks_by_status_and_priority(): void
     {
         $user = User::factory()->create();
