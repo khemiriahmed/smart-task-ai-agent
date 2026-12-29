@@ -180,6 +180,8 @@ createServer(async (req, res) => {
     } satisfies ChatResult);
   } catch (error) {
     mcpConnected = false;
+    cachedTools = null;
+    cachedToolsAt = 0;
     const message = error instanceof Error ? error.message : 'Erreur inconnue';
     send(502, { reply: `Erreur de l'agent : ${message}`, toolStatus: 'error' } satisfies ChatResult);
   }
