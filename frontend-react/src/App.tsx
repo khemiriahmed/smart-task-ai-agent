@@ -21,6 +21,8 @@ type ChatResult = {
 const API_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:8000/api';
 const AGENT_URL = import.meta.env.VITE_AGENT_URL ?? 'http://localhost:8081';
 
+const USER_HEADERS = { 'Content-Type': 'application/json', 'X-User-Id': '1' };
+
 export default function App() {
   const [tasks, setTasks] = useState<Task[]>([]);
   const [title, setTitle] = useState('');
@@ -32,6 +34,7 @@ export default function App() {
   const [chat, setChat] = useState<ChatResult[]>([]);
   const [pendingTool, setPendingTool] = useState<ChatResult | null>(null);
   const [loading, setLoading] = useState(false);
+  const [busyId, setBusyId] = useState<number | null>(null);
   const [chatError, setChatError] = useState('');
   const [error, setError] = useState('');
 
@@ -53,34 +56,54 @@ export default function App() {
   useEffect(() => { void loadTasks(); }, [loadTasks]);
 
   const createTask = async () => {
-    if (!title.trim()) return;
+    const trimmed = title.trim();
+    if (!trimmed) return;
     setError('');
-    const response = await fetch(`${API_URL}/tasks`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-User-Id': '1' },
-      body: JSON.stringify({ title, priority, due_date: dueDate || null }),
-    });
-    if (response.ok) {
+    try {
+      const response = await fetch(`${API_URL}/tasks`, {
+        method: 'POST',
+        headers: USER_HEADERS,
+        body: JSON.stringify({ title: trimmed, priority, due_date: dueDate || null }),
+      });
+      if (!response.ok) throw new Error('create');
+      const payload = (await response.json()) as { data: Task };
       setTitle('');
       setDueDate('');
-      await loadTasks();
-    } else {
+      setTasks(prev => [payload.data, ...prev]);
+    } catch {
       setError('Création refusée par l’API.');
     }
   };
 
   const changeStatus = async (id: number, status: Task['status']) => {
-    const response = await fetch(`${API_URL}/tasks/${id}/status`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json', 'X-User-Id': '1' },
-      body: JSON.stringify({ status }),
-    });
-    if (response.ok) await loadTasks();
+    setBusyId(id);
+    try {
+      const response = await fetch(`${API_URL}/tasks/${id}/status`, {
+        method: 'PATCH',
+        headers: USER_HEADERS,
+        body: JSON.stringify({ status }),
+      });
+      if (!response.ok) throw new Error('status');
+      const payload = (await response.json()) as { data: Task };
+      setTasks(prev => prev.map(task => (task.id === id ? payload.data : task)));
+    } catch {
+      setError('Mise à jour impossible.');
+    } finally {
+      setBusyId(null);
+    }
   };
 
   const removeTask = async (id: number) => {
-    const response = await fetch(`${API_URL}/tasks/${id}`, { method: 'DELETE', headers: { 'X-User-Id': '1' } });
-    if (response.ok) await loadTasks();
+    setBusyId(id);
+    try {
+      const response = await fetch(`${API_URL}/tasks/${id}`, { method: 'DELETE', headers: { 'X-User-Id': '1' } });
+      if (!response.ok) throw new Error('delete');
+      setTasks(prev => prev.filter(task => task.id !== id));
+    } catch {
+      setError('Suppression impossible.');
+    } finally {
+      setBusyId(null);
+    }
   };
 
   const sendMessage = async (confirmation?: boolean) => {
@@ -146,11 +169,15 @@ export default function App() {
       <section>
         <h2>Tâches</h2>
         <ul>
+          {tasks.length === 0 && <li>Aucune tâche.</li>}
           {tasks.map(task => (
             <li key={task.id}>
               <strong>{task.title}</strong> — {task.priority} / {task.status}
-              <button onClick={() => void changeStatus(task.id, 'completed')}>Terminer</button>
-              <button onClick={() => void removeTask(task.id)}>Supprimer</button>
+              {task.due_date && <small> — échéance: {task.due_date.slice(0, 10)}</small>}
+              <button disabled={busyId === task.id || task.status === 'completed'} onClick={() => void changeStatus(task.id, 'completed')}>
+                Terminer
+              </button>
+              <button disabled={busyId === task.id} onClick={() => void removeTask(task.id)}>Supprimer</button>
             </li>
           ))}
         </ul>

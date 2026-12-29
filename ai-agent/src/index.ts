@@ -20,6 +20,9 @@ type ChatResult = {
 
 let client = new Client({ name: 'smarttask-ai-agent', version: '1.0.0' });
 let mcpConnected = false;
+let cachedTools: { name: string; description?: string; inputSchema: unknown }[] | null = null;
+let cachedToolsAt = 0;
+const TOOLS_TTL_MS = 60_000;
 
 async function ensureMcpConnection(): Promise<Client> {
   if (mcpConnected) return client;
@@ -29,6 +32,17 @@ async function ensureMcpConnection(): Promise<Client> {
   mcpConnected = true;
   console.log(`Connected to MCP server at ${MCP_URL}`);
   return client;
+}
+
+async function getTools() {
+  const connected = await ensureMcpConnection();
+  const now = Date.now();
+  if (!cachedTools || now - cachedToolsAt > TOOLS_TTL_MS) {
+    const listed = await connected.listTools();
+    cachedTools = listed.tools.map(t => ({ name: t.name, description: t.description, inputSchema: t.inputSchema }));
+    cachedToolsAt = now;
+  }
+  return cachedTools;
 }
 
 try {
@@ -70,8 +84,7 @@ async function providerDecision(message: string): Promise<ToolCall | null> {
     return null;
   }
 
-  const connected = await ensureMcpConnection();
-  const tools = await connected.listTools();
+  const tools = await getTools();
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 15000);
   try {
@@ -84,7 +97,7 @@ async function providerDecision(message: string): Promise<ToolCall | null> {
         messages: [
           {
             role: 'system',
-            content: `Choose one MCP tool or answer with no_tool. Available tools: ${JSON.stringify(tools.tools.map(t => ({ name: t.name, description: t.description, inputSchema: t.inputSchema })))}. Reply with JSON only: {"name":"tool_name","arguments":{}} or {"name":"no_tool"}. For delete_task, never set confirmation unless the user explicitly confirms.`,
+            content: `Choose one MCP tool or answer with no_tool. Available tools: ${JSON.stringify(tools)}. Reply with JSON only: {"name":"tool_name","arguments":{}} or {"name":"no_tool"}. For delete_task, never set confirmation unless the user explicitly confirms.`,
           },
           { role: 'user', content: message },
         ],
@@ -114,9 +127,8 @@ createServer(async (req, res) => {
   if (req.url === '/health') return send(200, { status: 'ok', mcpConnected });
   if (req.url === '/tools') {
     try {
-      await ensureMcpConnection();
-      const tools = await client.listTools();
-      return send(200, { tools: tools.tools.map(t => t.name) });
+      const tools = await getTools();
+      return send(200, { tools: tools.map(t => t.name) });
     } catch {
       return send(503, { tools: [], message: 'MCP server indisponible' });
     }
@@ -168,6 +180,8 @@ createServer(async (req, res) => {
     } satisfies ChatResult);
   } catch (error) {
     mcpConnected = false;
+    cachedTools = null;
+    cachedToolsAt = 0;
     const message = error instanceof Error ? error.message : 'Erreur inconnue';
     send(502, { reply: `Erreur de l'agent : ${message}`, toolStatus: 'error' } satisfies ChatResult);
   }
